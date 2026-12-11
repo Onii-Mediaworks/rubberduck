@@ -1,0 +1,260 @@
+# Concepts Rubberduck can tag a lesson with.
+#
+# Each concept is generic: none of this text comes from anyone's code.
+# `match` patterns are regular expressions tried (case-insensitively) against
+# a change's commit message and the lines it changed. `hunt` tells the learner
+# how to look for the same thing on their own after a lesson.
+
+[[concept]]
+id = "lints"
+name = "Reading what a linter tells you"
+languages = ["rust", "c", "cpp"]
+level = 0
+prereqs = []
+match = ['\bclippy\b', 'clang-tidy', 'cppcheck', '-Wall', '\blint\b']
+hunt = "Run the linter yourself (cargo clippy, clang-tidy) and read one warning's documentation page before fixing it."
+docs = ["https://rust-lang.github.io/rust-clippy/master/", "https://clang.llvm.org/extra/clang-tidy/checks/list.html"]
+explain = """
+A linter reads code without running it and flags patterns that are often wrong or harder to read than they need to be. \
+Each warning has a name and a documentation page that says why the pattern is a problem and what to write instead. \
+Reading that page is the lesson: the fix is usually small, but the reason is something you can spot by eye next time.
+"""
+
+[[concept]]
+id = "out-params"
+name = "Return codes and output arguments in C APIs"
+languages = ["c", "cpp"]
+level = 1
+prereqs = []
+match = ['output argument', 'out[- ]param', 'returns a status', 'return value']
+hunt = "For each library call you use, read its signature or man page: does it return the value, or write it through a pointer and return a status?"
+docs = ["https://man7.org/linux/man-pages/"]
+explain = """
+Many C functions return a status code (0 or negative on error) and hand the real result back through a pointer you pass in. \
+Treating the status as the result compiles in some cases and silently does the wrong thing in others. \
+The habit to build: check the signature before the first call, and check the status before trusting the output.
+"""
+
+[[concept]]
+id = "slices-bounds"
+name = "Slices, indexes and bounds"
+languages = ["rust", "c", "cpp"]
+level = 1
+prereqs = []
+match = ['out of bounds', 'past the end', 'index', 'slice', '\bbounds?\b', 'off[- ]by[- ]one']
+hunt = "Look for code that moves an index or offset forward without checking it against the length first, and for `[a..b]` slices built from computed numbers."
+docs = ["https://doc.rust-lang.org/book/ch04-03-slices.html", "https://doc.rust-lang.org/std/primitive.slice.html#method.get"]
+explain = """
+An index or offset that can run past the end of the data is a classic bug. In C it reads or writes memory it shouldn't; \
+in Rust, indexing or slicing out of range panics instead, which is safer but still a crash. \
+Keep offsets within `0..=len` at every step, or use the checked forms (`get`, `get(a..b)`) that return `None` instead of panicking.
+"""
+
+[[concept]]
+id = "unwrap-panic"
+name = "unwrap, expect and panics"
+languages = ["rust"]
+level = 1
+prereqs = []
+match = ['\.unwrap\(\)', '\.expect\(', '\bpanic', 'panicking']
+hunt = "git grep -n '\\.unwrap()' outside tests, and ask for each: can this really never fail? If it can, what should happen instead?"
+docs = ["https://doc.rust-lang.org/book/ch09-00-error-handling.html"]
+explain = """
+`unwrap()` turns a `None` or an `Err` into a panic. That is fine when failure is truly impossible or when crashing is the right answer, \
+and a bug everywhere else. A panic in one thread can also take down shared state, and a panic across an FFI boundary \
+(into C, Java or Python) can abort the whole program. Prefer returning the error, or handling it where it happens.
+"""
+
+[[concept]]
+id = "mutex-poisoning"
+name = "Mutex poisoning"
+languages = ["rust"]
+level = 1
+prereqs = ["unwrap-panic"]
+match = ['poison', 'lock\(\)\.unwrap\(\)']
+hunt = "git grep -n 'lock().unwrap()' outside tests. Each one turns one thread's panic into a panic for every later caller."
+docs = ["https://doc.rust-lang.org/std/sync/struct.Mutex.html#poisoning"]
+explain = """
+If a thread panics while holding a `std::sync::Mutex`, the mutex is marked poisoned and every later `lock()` returns an error. \
+`lock().unwrap()` then panics too, so one failure spreads to every thread that touches that data. \
+If the data is still usable after a panic (for example it is always rewritten whole), take it anyway with `into_inner()` on the error; \
+otherwise handle the error deliberately.
+"""
+
+[[concept]]
+id = "ffi-int-width"
+name = "Integer types across C and Rust"
+languages = ["rust", "c", "cpp"]
+level = 1
+prereqs = []
+match = ['width', 'statvfs', 'as u64', 'c_long', 'c_ulong', 'mismatch', 'widen']
+hunt = "Where Rust reads a C struct or calls a C function, check which fields change size between platforms (long, size_t, fsblkcnt_t) before doing arithmetic."
+docs = ["https://doc.rust-lang.org/std/ffi/index.html", "https://doc.rust-lang.org/reference/expressions/operator-expr.html#type-cast-expressions"]
+explain = """
+C types like `long` or the `statvfs` fields are not the same size on every platform. Code that compiles on a 64-bit desktop \
+can fail to compile, or overflow, on 32-bit Android. Convert both values to one wide type before multiplying, \
+and prefer checked or saturating arithmetic when the result could be large.
+"""
+
+[[concept]]
+id = "cleanup-paths"
+name = "Cleaning up on every error path"
+languages = ["c", "cpp", "rust"]
+level = 2
+prereqs = []
+match = ['fail(ure|ed|s)? path', 'when .* fails', 'on (the )?error', 'leak', 'release', 'free the', 'close the', 'clear the']
+hunt = "Pick a function that acquires something (memory, a handle, a timer, a lock) and trace every return path. Does each one give it back?"
+docs = ["https://wiki.sei.cmu.edu/confluence/display/c/MEM12-C.+Consider+using+a+goto+chain+when+leaving+a+function+on+error+when+using+and+releasing+resources"]
+explain = """
+The happy path usually cleans up; the early returns are where things leak. In C the common cure is one cleanup label at the end \
+that every failure jumps to. In Rust the cure is to wrap the resource in a type whose `Drop` releases it, \
+so every exit, including `?` and panics, cleans up automatically.
+"""
+
+[[concept]]
+id = "raii-drop"
+name = "Drop and RAII"
+languages = ["rust", "cpp"]
+level = 2
+prereqs = ["cleanup-paths"]
+match = ['\bdrop\b', 'raii', 'guard', 'handle', 'balance', 'uninitiali']
+hunt = "Search for raw handles or init/uninit pairs managed by hand (CloseHandle, CoUninitialize, free) and ask whether a guard type would make the pairing automatic."
+docs = ["https://doc.rust-lang.org/book/ch15-03-drop.html", "https://en.cppreference.com/w/cpp/language/raii"]
+explain = """
+RAII ties a resource to a value: acquire it when the value is made, release it when the value goes away. \
+In Rust that release is the `Drop` trait; in C++ it is the destructor. Pairs like init/uninit or open/close stop being two calls \
+you must remember and become one value you can't forget.
+"""
+
+[[concept]]
+id = "cancellation"
+name = "Stopping work after a cancel"
+languages = ["rust", "c", "cpp"]
+level = 2
+prereqs = []
+match = ['cancel', 'disconnect', 'after .* (stops|ends|closed)', 'shutdown', 'teardown', 'stale']
+hunt = "In a loop that can be stopped, list every side effect after the point where the stop is noticed. Each one is a candidate for running after it shouldn't."
+docs = ["https://doc.rust-lang.org/std/sync/atomic/index.html"]
+explain = """
+When something is cancelled (a client leaves, a stream stops), the code that was in the middle of working often carries on for a step or two: \
+updating stats, sending one more message, adapting settings for a client that is gone. \
+Check for cancellation right before each side effect, not only at the top of the loop.
+"""
+
+[[concept]]
+id = "deadlines"
+name = "Timeouts and deadlines"
+languages = ["rust", "c", "cpp"]
+level = 2
+prereqs = []
+match = ['deadline', 'timeout', 'timed out', 'expir', 'too late', 'past its']
+hunt = "Find each timeout and ask where it is checked. Work done after the last check can still turn a late result into a success."
+docs = ["https://doc.rust-lang.org/std/time/struct.Instant.html"]
+explain = """
+A deadline only means something where it is checked. If the last check comes before the final step, a slow final step slips through. \
+Measure with a monotonic clock (`Instant`, `CLOCK_MONOTONIC`), not wall-clock time, and check again after the last piece of work.
+"""
+
+[[concept]]
+id = "value-vs-heap"
+name = "A value versus the heap data it owns"
+languages = ["rust", "cpp"]
+level = 2
+prereqs = []
+match = ['size_of', 'heap', 'header', 'inline', 'mlock', 'zeroiz']
+hunt = "Where code treats a value's bytes directly (copying, locking, wiping memory), check whether the type owns heap data: Vec, String and Box keep their contents elsewhere."
+docs = ["https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#the-stack-and-the-heap", "https://doc.rust-lang.org/std/mem/fn.size_of.html"]
+explain = """
+A `Vec<u8>` value is three machine words: a pointer, a length and a capacity. The bytes themselves live on the heap. \
+So `size_of::<Vec<u8>>()` is the size of that small header, not of the contents. Code that copies, locks or wipes `size_of::<T>()` bytes \
+only touches the header when `T` owns heap data.
+"""
+
+[[concept]]
+id = "untrusted-sizes"
+name = "Sizes that come from outside"
+languages = ["rust", "c", "cpp"]
+level = 3
+prereqs = ["slices-bounds"]
+match = ['untrusted', 'peer[- ]supplied', 'bound(ed)? (untrusted|reassembly)', 'cap ', 'budget', 'fuzz']
+hunt = "Find every length, count or offset read from a file or the network, and check that it is limited before it is used to allocate or index."
+docs = ["https://rust-fuzz.github.io/book/"]
+explain = """
+A length field in a packet or file is a claim, not a fact. Allocating or looping by it lets anyone who controls the input \
+use up memory or crash the program. Validate it against a limit you chose before using it, and fuzz the parser to find the cases you missed.
+"""
+
+[[concept]]
+id = "blocking-polling"
+name = "Blocking, polling and waking a thread"
+languages = ["rust", "c", "cpp"]
+level = 3
+prereqs = []
+match = ['poll', 'blocking', 'wake', 'busy', 'sleep\(', 'non-blocking']
+hunt = "Search for loops that sleep a fixed time and check again. Each one is late by up to its sleep and uses CPU while idle."
+docs = ["https://doc.rust-lang.org/std/sync/struct.Condvar.html", "https://man7.org/linux/man-pages/man2/poll.2.html"]
+explain = """
+Polling (checking, sleeping, checking again) is easy to write but always late by up to the sleep and never fully idle. \
+Blocking waits until something happens, but then needs a way to be woken for a cancel: a condition variable, a pipe or eventfd, \
+or, for a blocking accept, a connection to its own port.
+"""
+
+[[concept]]
+id = "fork-exec-fds"
+name = "fork, exec and inherited descriptors"
+languages = ["rust", "c", "cpp"]
+level = 3
+prereqs = []
+match = ['etxtbsy', 'text file busy', '\bfork', '\bexec', 'cloexec', 'inherit']
+hunt = "Where a program writes a file and another thread may start child processes, ask what the child inherits between fork and exec."
+docs = ["https://man7.org/linux/man-pages/man2/fork.2.html", "https://man7.org/linux/man-pages/man2/execve.2.html"]
+explain = """
+A forked child starts with copies of the parent's open file descriptors and keeps them until it calls exec (or until they are closed, \
+which `O_CLOEXEC` does at exec). Linux refuses to run a file that any process has open for writing, so a child forked mid-write \
+can make a just-written program fail with "Text file busy". Retrying hides the race; ordering the write and the fork fixes it.
+"""
+
+[[concept]]
+id = "fd-lifetime"
+name = "File descriptor lifetime across threads"
+languages = ["c", "cpp", "rust"]
+level = 4
+prereqs = ["fork-exec-fds"]
+match = ['descriptor', '\bfd\b', 'shutdown\(', 'reuse', 'close\(']
+hunt = "Find each close() of a descriptor another thread might still use. After close, the number can be handed to the next open anywhere in the process."
+docs = ["https://man7.org/linux/man-pages/man2/close.2.html", "https://man7.org/linux/man-pages/man2/shutdown.2.html"]
+explain = """
+A file descriptor is just a number. After `close`, the kernel can give that same number to the very next `open` or `socket` call in any thread. \
+If another thread still holds the old number, it now reads or writes someone else's file. Wake the other thread first \
+(for a socket, `shutdown`), and close only when nothing can use the number any more.
+"""
+
+[[concept]]
+id = "signal-handlers"
+name = "Signal handlers and their stack"
+languages = ["c", "cpp"]
+level = 4
+prereqs = []
+match = ['signal', 'sigsys', 'sigsegv', 'handler', 'sigaltstack', 'async-signal']
+hunt = "Inside each signal handler, look for large local arrays, calls that aren't async-signal-safe, and code paths that can nest."
+docs = ["https://man7.org/linux/man-pages/man7/signal-safety.7.html", "https://man7.org/linux/man-pages/man2/sigaltstack.2.html"]
+explain = """
+A signal handler can run at almost any instruction, sometimes on a small alternate stack, and can even interrupt another handler. \
+Big local arrays or deep calls inside it can overflow that stack, and many library functions are not safe to call there. \
+Keep handlers small, keep their frames small, and move real work out of them.
+"""
+
+[[concept]]
+id = "analyzer-triage"
+name = "Deciding whether an analyzer is right"
+languages = ["rust", "c", "cpp"]
+level = 2
+prereqs = ["lints"]
+match = []
+hunt = "Take one analyzer finding, follow the path it describes step by step, and find the line where the real program cannot take that path, or can."
+docs = ["https://clang-analyzer.llvm.org/"]
+explain = """
+Static analyzers follow possible paths through code and report ones that end badly. Some of those paths can't really happen, \
+because of a check the analyzer didn't connect. Deciding real or not is a skill on its own: walk the reported path, \
+and either find the line that rules it out or confirm the bug.
+"""
