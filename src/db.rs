@@ -198,7 +198,8 @@ impl Db {
     }
 
     pub fn set_state(&self, id: i64, state: &str) -> Result<()> {
-        self.conn.execute("UPDATE lessons SET state = ?2 WHERE id = ?1", params![id, state])?;
+        self.conn
+            .execute("UPDATE lessons SET state = ?2 WHERE id = ?1", params![id, state])?;
         Ok(())
     }
 
@@ -254,7 +255,10 @@ mod tests {
             commit_id: "c".into(),
             base_commit: "b".into(),
             language: "rust".into(),
-            files: vec![FileRef { path: "a.rs".into(), ranges: vec![(1, 2)] }],
+            files: vec![FileRef {
+                path: "a.rs".into(),
+                ranges: vec![(1, 2)],
+            }],
             title: "t".into(),
             rule: None,
             level: 1,

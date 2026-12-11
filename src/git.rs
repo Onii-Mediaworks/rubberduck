@@ -14,7 +14,11 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String> {
         .with_context(|| format!("running git {}", args.join(" ")))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let why = if stderr.trim().is_empty() { String::from_utf8_lossy(&out.stdout) } else { stderr };
+        let why = if stderr.trim().is_empty() {
+            String::from_utf8_lossy(&out.stdout)
+        } else {
+            stderr
+        };
         bail!("git {} failed: {}", args.join(" "), why.trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -45,7 +49,11 @@ pub fn parse_old_ranges(diff: &str) -> Vec<(u32, u32)> {
         let start: u32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
         let len: u32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(1);
         // A pure insertion has length 0; point at the line before it.
-        let (from, to) = if len == 0 { (start.max(1), start.max(1)) } else { (start, start + len - 1) };
+        let (from, to) = if len == 0 {
+            (start.max(1), start.max(1))
+        } else {
+            (start, start + len - 1)
+        };
         out.push((from, to));
     }
     out

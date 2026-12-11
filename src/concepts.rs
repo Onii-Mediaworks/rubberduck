@@ -39,11 +39,19 @@ impl Library {
             .map(|c| {
                 c.patterns
                     .iter()
-                    .map(|p| RegexBuilder::new(p).case_insensitive(true).build().expect("valid concept pattern"))
+                    .map(|p| {
+                        RegexBuilder::new(p)
+                            .case_insensitive(true)
+                            .build()
+                            .expect("valid concept pattern")
+                    })
                     .collect()
             })
             .collect();
-        Library { concepts: file.concept, compiled }
+        Library {
+            concepts: file.concept,
+            compiled,
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&Concept> {
@@ -66,7 +74,11 @@ impl Library {
         // one, so it also counts its prerequisites' hits and ranks above them.
         let own: Vec<(String, usize)> = hits.iter().map(|(n, c)| (c.id.clone(), *n)).collect();
         for (n, c) in hits.iter_mut() {
-            *n += own.iter().filter(|(id, _)| c.prereqs.contains(id)).map(|(_, m)| m).sum::<usize>();
+            *n += own
+                .iter()
+                .filter(|(id, _)| c.prereqs.contains(id))
+                .map(|(_, m)| m)
+                .sum::<usize>();
         }
         hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.level.cmp(&b.1.level)));
         hits.into_iter().take(limit).map(|(_, c)| c.id.clone()).collect()
@@ -74,7 +86,12 @@ impl Library {
 
     /// The level a lesson starts at: its hardest concept, nudged up for big changes.
     pub fn level(&self, concepts: &[String], changed_lines: usize) -> i64 {
-        let base = concepts.iter().filter_map(|c| self.get(c)).map(|c| c.level).max().unwrap_or(1);
+        let base = concepts
+            .iter()
+            .filter_map(|c| self.get(c))
+            .map(|c| c.level)
+            .max()
+            .unwrap_or(1);
         let size = match changed_lines {
             0..=10 => 0,
             11..=60 => 1,
@@ -102,8 +119,15 @@ mod tests {
     #[test]
     fn tags_by_language() {
         let lib = Library::builtin();
-        let tags = lib.tag("Take locks so a panicking thread no longer poisons; lock().unwrap()", "rust", 3);
+        let tags = lib.tag(
+            "Take locks so a panicking thread no longer poisons; lock().unwrap()",
+            "rust",
+            3,
+        );
         assert_eq!(tags.first().map(String::as_str), Some("mutex-poisoning"));
-        assert!(!lib.tag("lock().unwrap() poison", "c", 3).contains(&"mutex-poisoning".to_string()));
+        assert!(
+            !lib.tag("lock().unwrap() poison", "c", 3)
+                .contains(&"mutex-poisoning".to_string())
+        );
     }
 }

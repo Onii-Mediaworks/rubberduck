@@ -25,11 +25,15 @@ pub fn start_session(db: &Db, stop_after: Option<i64>, stop_minutes: Option<i64>
 
 /// Whether the open session has reached the stop the learner chose.
 pub fn session_done(db: &Db) -> Result<Option<String>> {
-    let Some((id, stop_after, stop_minutes, _)) = db.open_session()? else { return Ok(None) };
+    let Some((id, stop_after, stop_minutes, _)) = db.open_session()? else {
+        return Ok(None);
+    };
     if let Some(n) = stop_after
         && db.lessons_done_in_session(id)? >= n
     {
-        return Ok(Some(format!("You've done the {n} lesson(s) you planned. Good place to stop.")));
+        return Ok(Some(format!(
+            "You've done the {n} lesson(s) you planned. Good place to stop."
+        )));
     }
     if let Some(m) = stop_minutes {
         let elapsed: i64 = db.conn.query_row(
@@ -45,14 +49,18 @@ pub fn session_done(db: &Db) -> Result<Option<String>> {
 }
 
 pub fn end_session(db: &Db, lib: &Library) -> Result<Value> {
-    let Some((id, ..)) = db.open_session()? else { bail!("no session is open") };
-    db.conn.execute("UPDATE sessions SET ended = datetime('now') WHERE id = ?1", [id])?;
+    let Some((id, ..)) = db.open_session()? else {
+        bail!("no session is open")
+    };
+    db.conn
+        .execute("UPDATE sessions SET ended = datetime('now') WHERE id = ?1", [id])?;
     let mut stmt = db.conn.prepare(
         "SELECT l.id, l.title, l.concepts, a.outcome FROM attempts a JOIN lessons l ON l.id = a.lesson_id
          WHERE a.session_id = ?1 AND a.outcome IS NOT NULL",
     )?;
-    let rows: Vec<(i64, String, String, String)> =
-        stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
+    let rows: Vec<(i64, String, String, String)> = stmt
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
     let mut concepts: Vec<String> = rows
         .iter()
         .flat_map(|r| serde_json::from_str::<Vec<String>>(&r.2).unwrap_or_default())
@@ -83,7 +91,10 @@ fn practiced_concepts(db: &Db) -> Result<Vec<String>> {
 pub fn next_lesson(db: &Db, lib: &Library, focus: Option<&str>) -> Result<Option<Lesson>> {
     let done = practiced_concepts(db)?;
     let ready = |l: &Lesson| {
-        l.concepts.iter().filter_map(|c| lib.get(c)).all(|c| c.prereqs.iter().all(|p| done.contains(p)))
+        l.concepts
+            .iter()
+            .filter_map(|c| lib.get(c))
+            .all(|c| c.prereqs.iter().all(|p| done.contains(p)))
     };
     let matches = |l: &Lesson| match focus {
         None => true,
@@ -109,12 +120,24 @@ pub fn start_attempt(config: &Config, db: &Db, l: &Lesson) -> Result<PathBuf> {
         return Ok(PathBuf::from(wt));
     }
     let repo = config.repo(&l.repo)?;
-    db.conn.execute("INSERT INTO attempts (lesson_id, session_id) VALUES (?1, ?2)", params![l.id, session_id(db)?])?;
+    db.conn.execute(
+        "INSERT INTO attempts (lesson_id, session_id) VALUES (?1, ?2)",
+        params![l.id, session_id(db)?],
+    )?;
     let attempt = db.conn.last_insert_rowid();
-    let path = config.data_dir().join("worktrees").join(format!("lesson-{}-{}", l.id, attempt));
+    let path = config
+        .data_dir()
+        .join("worktrees")
+        .join(format!("lesson-{}-{}", l.id, attempt));
     std::fs::create_dir_all(path.parent().unwrap())?;
-    git::run(&repo.path, &["worktree", "add", "--detach", &path.to_string_lossy(), &l.base_commit])?;
-    db.conn.execute("UPDATE attempts SET worktree = ?2 WHERE id = ?1", params![attempt, path.to_string_lossy()])?;
+    git::run(
+        &repo.path,
+        &["worktree", "add", "--detach", &path.to_string_lossy(), &l.base_commit],
+    )?;
+    db.conn.execute(
+        "UPDATE attempts SET worktree = ?2 WHERE id = ?1",
+        params![attempt, path.to_string_lossy()],
+    )?;
     Ok(path)
 }
 
@@ -122,17 +145,30 @@ fn current_attempt(db: &Db, l: &Lesson) -> Result<crate::db::AttemptRow> {
     match db.latest_attempt(l.id)? {
         Some(a) => Ok(a),
         None => {
-            db.conn.execute("INSERT INTO attempts (lesson_id, session_id) VALUES (?1, ?2)", params![l.id, session_id(db)?])?;
+            db.conn.execute(
+                "INSERT INTO attempts (lesson_id, session_id) VALUES (?1, ?2)",
+                params![l.id, session_id(db)?],
+            )?;
             Ok((db.conn.last_insert_rowid(), None, None, false))
         }
     }
 }
 
 /// Shows the next hint (or a chosen level) and records who showed it.
-pub fn give_hint(config: &Config, db: &Db, lib: &Library, l: &Lesson, level: Option<i64>, shown_by: &str) -> Result<(i64, String)> {
+pub fn give_hint(
+    config: &Config,
+    db: &Db,
+    lib: &Library,
+    l: &Lesson,
+    level: Option<i64>,
+    shown_by: &str,
+) -> Result<(i64, String)> {
     let (attempt, ..) = current_attempt(db, l)?;
     let level = level.unwrap_or(db.hints_shown(attempt)? + 1).clamp(1, lesson::MAX_HINT);
-    db.conn.execute("INSERT INTO hints (attempt_id, level, shown_by) VALUES (?1, ?2, ?3)", params![attempt, level, shown_by])?;
+    db.conn.execute(
+        "INSERT INTO hints (attempt_id, level, shown_by) VALUES (?1, ?2, ?3)",
+        params![attempt, level, shown_by],
+    )?;
     Ok((level, lesson::hint(config, lib, l, level)))
 }
 
@@ -148,17 +184,30 @@ pub fn submit(config: &Config, db: &Db, l: &Lesson, run_tests: bool) -> Result<V
     let mut test = Value::Null;
     if run_tests {
         let repo = config.repo(&l.repo)?;
-        let Some(cmd) = &repo.test_command else { bail!("no test_command is set for {}", repo.name) };
+        let Some(cmd) = &repo.test_command else {
+            bail!("no test_command is set for {}", repo.name)
+        };
         let out = Command::new("sh").arg("-c").arg(cmd).current_dir(&wt).output()?;
         let passed = out.status.success();
-        db.conn.execute("UPDATE attempts SET test_passed = ?2 WHERE id = ?1", params![attempt, passed])?;
+        db.conn.execute(
+            "UPDATE attempts SET test_passed = ?2 WHERE id = ?1",
+            params![attempt, passed],
+        )?;
         let tail = |b: &[u8]| {
             let s = String::from_utf8_lossy(b);
-            s.lines().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")
+            s.lines()
+                .rev()
+                .take(30)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join("\n")
         };
         test = json!({"command": cmd, "passed": passed, "output_tail": format!("{}\n{}", tail(&out.stdout), tail(&out.stderr))});
     }
-    db.conn.execute("UPDATE attempts SET patch = ?2 WHERE id = ?1", params![attempt, patch])?;
+    db.conn
+        .execute("UPDATE attempts SET patch = ?2 WHERE id = ?1", params![attempt, patch])?;
     Ok(json!({"attempt": attempt, "lines_changed": patch
         .lines()
         .filter(|x| (x.starts_with('+') && !x.starts_with("+++")) || (x.starts_with('-') && !x.starts_with("---")))
@@ -169,7 +218,11 @@ pub fn submit(config: &Config, db: &Db, l: &Lesson, run_tests: bool) -> Result<V
 pub fn reveal(config: &Config, db: &Db, lib: &Library, l: &Lesson) -> Result<Value> {
     let (attempt, _, patch, _) = current_attempt(db, l)?;
     let hints = db.hints_shown(attempt)?;
-    let passed: Option<bool> = db.conn.query_row("SELECT test_passed FROM attempts WHERE id = ?1", [attempt], |r| r.get(0))?;
+    let passed: Option<bool> = db
+        .conn
+        .query_row("SELECT test_passed FROM attempts WHERE id = ?1", [attempt], |r| {
+            r.get(0)
+        })?;
     let outcome = match (&patch, passed, hints) {
         (None, ..) => "revealed",
         (Some(_), Some(false), _) => "revealed",
@@ -177,7 +230,10 @@ pub fn reveal(config: &Config, db: &Db, lib: &Library, l: &Lesson) -> Result<Val
         (Some(_), _, h) if h < lesson::MAX_HINT => "solved_with_hints",
         _ => "revealed",
     };
-    db.conn.execute("UPDATE attempts SET revealed = 1, outcome = ?2 WHERE id = ?1", params![attempt, outcome])?;
+    db.conn.execute(
+        "UPDATE attempts SET revealed = 1, outcome = ?2 WHERE id = ?1",
+        params![attempt, outcome],
+    )?;
     db.set_state(l.id, "practiced")?;
     let mut v = lesson::reveal(config, lib, l)?;
     v["your_patch"] = json!(patch);
@@ -209,7 +265,10 @@ pub fn review_explanation(db: &Db, id: i64, verdict: &str) -> Result<()> {
     if verdict != "right" && verdict != "wrong" {
         bail!("verdict is right or wrong");
     }
-    let n = db.conn.execute("UPDATE explanations SET reviewed = ?2 WHERE id = ?1", params![id, verdict])?;
+    let n = db.conn.execute(
+        "UPDATE explanations SET reviewed = ?2 WHERE id = ?1",
+        params![id, verdict],
+    )?;
     if n == 0 {
         bail!("no explanation {id}");
     }
@@ -228,13 +287,18 @@ pub fn profile(db: &Db, lib: &Library) -> Result<Value> {
             [&pattern],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let available: i64 =
-            db.conn.query_row("SELECT COUNT(*) FROM lessons WHERE state = 'new' AND concepts LIKE ?1", [&pattern], |r| r.get(0))?;
+        let available: i64 = db.conn.query_row(
+            "SELECT COUNT(*) FROM lessons WHERE state = 'new' AND concepts LIKE ?1",
+            [&pattern],
+            |r| r.get(0),
+        )?;
         if done > 0 || available > 0 {
             concepts.push(json!({"id": c.id, "name": c.name, "level": c.level, "practiced": done, "needed_hints": hinted, "waiting": available}));
         }
     }
-    let mut stmt = db.conn.prepare("SELECT id, author, lesson_id, concept, text, at FROM notes ORDER BY id DESC LIMIT 50")?;
+    let mut stmt = db
+        .conn
+        .prepare("SELECT id, author, lesson_id, concept, text, at FROM notes ORDER BY id DESC LIMIT 50")?;
     let notes: Vec<Value> = stmt
         .query_map([], |r| {
             Ok(json!({"id": r.get::<_, i64>(0)?, "author": r.get::<_, String>(1)?, "lesson": r.get::<_, Option<i64>>(2)?,
@@ -252,7 +316,10 @@ pub fn propose(config: &Config, db: &Db, l: &Lesson) -> Result<Value> {
     let repo = config.repo(&l.repo)?;
     let branch = format!("rubberduck/lesson-{}", l.id);
     let path = config.data_dir().join("proposals").join(format!("lesson-{}", l.id));
-    git::run(&repo.path, &["worktree", "add", "-b", &branch, &path.to_string_lossy(), "HEAD"])?;
+    git::run(
+        &repo.path,
+        &["worktree", "add", "-b", &branch, &path.to_string_lossy(), "HEAD"],
+    )?;
     let patch_file = path.join(".rubberduck.patch");
     std::fs::write(&patch_file, &patch)?;
     let applied = git::run(&path, &["apply", "--3way", ".rubberduck.patch"]);

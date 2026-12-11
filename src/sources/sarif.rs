@@ -37,13 +37,20 @@ pub fn read(text: &str, repo_root: &Path) -> Result<Vec<Finding>> {
             let rule = result["ruleId"].as_str().unwrap_or("unknown").to_string();
             let message = result["message"]["text"].as_str().unwrap_or("").to_string();
             let loc = &result["locations"][0]["physicalLocation"];
-            let Some(uri) = loc["artifactLocation"]["uri"].as_str() else { continue };
+            let Some(uri) = loc["artifactLocation"]["uri"].as_str() else {
+                continue;
+            };
             let line = loc["region"]["startLine"].as_u64().unwrap_or(1) as u32;
             let mut path = uri.trim_start_matches("file://").to_string();
             if let Some(rest) = path.strip_prefix(&format!("{root}/")) {
                 path = rest.to_string();
             }
-            out.push(Finding { rule, message, path, line });
+            out.push(Finding {
+                rule,
+                message,
+                path,
+                line,
+            });
         }
     }
     Ok(out)
@@ -56,9 +63,15 @@ pub fn lessons(config: &Config, repo: &Repo, sarif_text: &str, lib: &Library) ->
         if NOISY_RULES.iter().any(|p| f.rule.starts_with(p)) {
             continue;
         }
-        let Some(language) = config.language_of(&f.path) else { continue };
+        let Some(language) = config.language_of(&f.path) else {
+            continue;
+        };
         let line_text = git::show_file(&repo.path, &head, &f.path)
-            .and_then(|t| t.lines().nth(f.line.saturating_sub(1) as usize).map(|l| l.trim().to_string()))
+            .and_then(|t| {
+                t.lines()
+                    .nth(f.line.saturating_sub(1) as usize)
+                    .map(|l| l.trim().to_string())
+            })
             .unwrap_or_default();
         let mut concepts = vec!["analyzer-triage".to_string()];
         concepts.extend(lib.tag(&format!("{} {} {}", f.rule, f.message, line_text), &language, 2));
@@ -72,7 +85,10 @@ pub fn lessons(config: &Config, repo: &Repo, sarif_text: &str, lib: &Library) ->
             commit_id: head.clone(),
             base_commit: head.clone(),
             language,
-            files: vec![FileRef { path: f.path.clone(), ranges: vec![(f.line, f.line)] }],
+            files: vec![FileRef {
+                path: f.path.clone(),
+                ranges: vec![(f.line, f.line)],
+            }],
             title: f.message.lines().next().unwrap_or(&f.rule).to_string(),
             rule: Some(f.rule),
             level,

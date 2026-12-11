@@ -111,3 +111,7 @@ toward it; you don't until you reveal.
   practice worktrees and proposal branches' worktrees)
 
 Delete the data folder to start over.
+
+## License
+
+All rights reserved. See `LICENSE`.

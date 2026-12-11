@@ -28,37 +28,94 @@ pub fn tools() -> Vec<Value> {
     let id = json!({"type": "integer", "description": "Lesson id"});
     let tutor = json!({"type": "string", "description": "Your name as the tutor, stored with what you record"});
     vec![
-        tool("list_lessons", "Lessons found in the learner's clones. state: new | practiced | skipped.",
-             json!({"state": {"type": "string"}}), &[]),
-        tool("next_lesson", "The next lesson by level and prerequisites. focus: a language, concept id or repo name.",
-             json!({"focus": {"type": "string"}}), &[]),
-        tool("get_lesson", "Full lesson for teaching, including the reference change the learner hasn't seen. Follow the hint ladder; don't show the reference early.",
-             json!({"id": id}), &["id"]),
-        tool("start_session", "Start a practice session the learner asked for, with a stopping point.",
-             json!({"stop_after_lessons": {"type": "integer"}, "stop_after_minutes": {"type": "integer"}, "focus": {"type": "string"}}), &[]),
-        tool("session_status", "Whether the open session has reached its stopping point.", json!({}), &[]),
+        tool(
+            "list_lessons",
+            "Lessons found in the learner's clones. state: new | practiced | skipped.",
+            json!({"state": {"type": "string"}}),
+            &[],
+        ),
+        tool(
+            "next_lesson",
+            "The next lesson by level and prerequisites. focus: a language, concept id or repo name.",
+            json!({"focus": {"type": "string"}}),
+            &[],
+        ),
+        tool(
+            "get_lesson",
+            "Full lesson for teaching, including the reference change the learner hasn't seen. Follow the hint ladder; don't show the reference early.",
+            json!({"id": id}),
+            &["id"],
+        ),
+        tool(
+            "start_session",
+            "Start a practice session the learner asked for, with a stopping point.",
+            json!({"stop_after_lessons": {"type": "integer"}, "stop_after_minutes": {"type": "integer"}, "focus": {"type": "string"}}),
+            &[],
+        ),
+        tool(
+            "session_status",
+            "Whether the open session has reached its stopping point.",
+            json!({}),
+            &[],
+        ),
         tool("end_session", "End the open session and get a summary.", json!({}), &[]),
-        tool("start_attempt", "Make a worktree at the code before the change for the learner to edit. Returns its path.",
-             json!({"id": id}), &["id"]),
-        tool("give_hint", "Record and return the next hint (or a given level, 1 vague to 5 nearly the answer).",
-             json!({"id": id, "level": {"type": "integer"}, "tutor": tutor}), &["id", "tutor"]),
-        tool("submit_attempt", "Save the learner's changes from the worktree; optionally run the repo's test command.",
-             json!({"id": id, "run_tests": {"type": "boolean"}}), &["id"]),
-        tool("reveal", "Show the reference change and concepts, record the outcome, mark the lesson practiced.",
-             json!({"id": id}), &["id"]),
-        tool("get_learner_profile", "Concepts practiced, where hints were needed, what is waiting, and recent notes.",
-             json!({}), &[]),
-        tool("record_note", "A short note about what the learner understood or tripped on. Code and concepts only.",
-             json!({"text": {"type": "string"}, "id": id, "concept": {"type": "string"}, "tutor": tutor}), &["text", "tutor"]),
-        tool("record_explanation", "Store your explanation of a lesson. It is shown to the learner as unreviewed until they mark it right or wrong.",
-             json!({"id": id, "text": {"type": "string"}, "tutor": tutor}), &["id", "text", "tutor"]),
-        tool("flag_spot", "Point at code worth a lesson (a fix in history, a pattern, code to explain). Stored as a pointer, not a copy.",
-             json!({"repo": {"type": "string"}, "kind": {"type": "string", "description": "fix | pattern | explain"},
+        tool(
+            "start_attempt",
+            "Make a worktree at the code before the change for the learner to edit. Returns its path.",
+            json!({"id": id}),
+            &["id"],
+        ),
+        tool(
+            "give_hint",
+            "Record and return the next hint (or a given level, 1 vague to 5 nearly the answer).",
+            json!({"id": id, "level": {"type": "integer"}, "tutor": tutor}),
+            &["id", "tutor"],
+        ),
+        tool(
+            "submit_attempt",
+            "Save the learner's changes from the worktree; optionally run the repo's test command.",
+            json!({"id": id, "run_tests": {"type": "boolean"}}),
+            &["id"],
+        ),
+        tool(
+            "reveal",
+            "Show the reference change and concepts, record the outcome, mark the lesson practiced.",
+            json!({"id": id}),
+            &["id"],
+        ),
+        tool(
+            "get_learner_profile",
+            "Concepts practiced, where hints were needed, what is waiting, and recent notes.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "record_note",
+            "A short note about what the learner understood or tripped on. Code and concepts only.",
+            json!({"text": {"type": "string"}, "id": id, "concept": {"type": "string"}, "tutor": tutor}),
+            &["text", "tutor"],
+        ),
+        tool(
+            "record_explanation",
+            "Store your explanation of a lesson. It is shown to the learner as unreviewed until they mark it right or wrong.",
+            json!({"id": id, "text": {"type": "string"}, "tutor": tutor}),
+            &["id", "text", "tutor"],
+        ),
+        tool(
+            "flag_spot",
+            "Point at code worth a lesson (a fix in history, a pattern, code to explain). Stored as a pointer, not a copy.",
+            json!({"repo": {"type": "string"}, "kind": {"type": "string", "description": "fix | pattern | explain"},
                     "path": {"type": "string"}, "start_line": {"type": "integer"}, "end_line": {"type": "integer"},
                     "commit": {"type": "string", "description": "For a fix: the fixing commit. Otherwise defaults to HEAD."},
                     "title": {"type": "string"}, "tutor": tutor}),
-             &["repo", "kind", "path", "start_line", "title", "tutor"]),
-        tool("scan", "Look for new lessons in the learner's clones (git history).", json!({}), &[]),
+            &["repo", "kind", "path", "start_line", "title", "tutor"],
+        ),
+        tool(
+            "scan",
+            "Look for new lessons in the learner's clones (git history).",
+            json!({}),
+            &[],
+        ),
     ]
 }
 
@@ -81,7 +138,11 @@ impl Server<'_> {
         match name {
             "list_lessons" => {
                 let ls = self.db.lessons(s("state"))?;
-                Ok(json!(ls.iter().map(|l| lesson::learner_view(self.config, l, 0)).collect::<Vec<_>>()))
+                Ok(json!(
+                    ls.iter()
+                        .map(|l| lesson::learner_view(self.config, l, 0))
+                        .collect::<Vec<_>>()
+                ))
             }
             "next_lesson" => Ok(match practice::next_lesson(self.db, self.lib, s("focus"))? {
                 Some(l) => lesson::learner_view(self.config, &l, self.attempt_hints(l.id)?),
@@ -90,16 +151,26 @@ impl Server<'_> {
             "get_lesson" => {
                 let l = self.lesson(args)?;
                 let mut v = lesson::tutor_view(self.config, self.lib, &l, self.attempt_hints(l.id)?)?;
-                let mut stmt = self.db.conn.prepare("SELECT id, author, text, reviewed FROM explanations WHERE lesson_id = ?1")?;
+                let mut stmt = self
+                    .db
+                    .conn
+                    .prepare("SELECT id, author, text, reviewed FROM explanations WHERE lesson_id = ?1")?;
                 let ex: Vec<Value> = stmt
-                    .query_map([l.id], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "author": r.get::<_, String>(1)?,
-                        "text": r.get::<_, String>(2)?, "reviewed": r.get::<_, Option<String>>(3)?})))?
+                    .query_map([l.id], |r| {
+                        Ok(json!({"id": r.get::<_, i64>(0)?, "author": r.get::<_, String>(1)?,
+                        "text": r.get::<_, String>(2)?, "reviewed": r.get::<_, Option<String>>(3)?}))
+                    })?
                     .collect::<rusqlite::Result<_>>()?;
                 v["explanations"] = json!(ex);
                 Ok(v)
             }
             "start_session" => {
-                let id = practice::start_session(self.db, args["stop_after_lessons"].as_i64(), args["stop_after_minutes"].as_i64(), s("focus"))?;
+                let id = practice::start_session(
+                    self.db,
+                    args["stop_after_lessons"].as_i64(),
+                    args["stop_after_minutes"].as_i64(),
+                    s("focus"),
+                )?;
                 Ok(json!({"session": id}))
             }
             "session_status" => Ok(json!({"done": practice::session_done(self.db)?})),
@@ -111,7 +182,8 @@ impl Server<'_> {
             }
             "give_hint" => {
                 let l = self.lesson(args)?;
-                let (level, text) = practice::give_hint(self.config, self.db, self.lib, &l, args["level"].as_i64(), tutor)?;
+                let (level, text) =
+                    practice::give_hint(self.config, self.db, self.lib, &l, args["level"].as_i64(), tutor)?;
                 Ok(json!({"level": level, "hint": text}))
             }
             "submit_attempt" => {
@@ -138,9 +210,17 @@ impl Server<'_> {
                 let path = s("path").context("path is required")?;
                 let start = args["start_line"].as_u64().context("start_line is required")? as u32;
                 let end = args["end_line"].as_u64().map(|e| e as u32).unwrap_or(start);
-                let language = self.config.language_of(path).with_context(|| format!("{path} is not in a taught language"))?;
+                let language = self
+                    .config
+                    .language_of(path)
+                    .with_context(|| format!("{path} is not in a taught language"))?;
                 let (commit, base) = match (kind, s("commit")) {
-                    ("fix", Some(c)) => (c.to_string(), git::run(&repo.path, &["rev-parse", &format!("{c}^")])?.trim().to_string()),
+                    ("fix", Some(c)) => (
+                        c.to_string(),
+                        git::run(&repo.path, &["rev-parse", &format!("{c}^")])?
+                            .trim()
+                            .to_string(),
+                    ),
                     ("fix", None) => return Err(anyhow!("a fix needs the fixing commit")),
                     (_, c) => {
                         let h = c.map(str::to_string).map_or_else(|| git::head(&repo.path), Ok)?;
@@ -157,7 +237,10 @@ impl Server<'_> {
                     commit_id: commit,
                     base_commit: base,
                     language,
-                    files: vec![FileRef { path: path.into(), ranges: vec![(start, end)] }],
+                    files: vec![FileRef {
+                        path: path.into(),
+                        ranges: vec![(start, end)],
+                    }],
                     title: title.into(),
                     rule: None,
                     level: self.lib.level(&concepts, (end - start + 1) as usize),
@@ -212,7 +295,9 @@ impl Server<'_> {
             }
             let reply = match serde_json::from_str::<Value>(&line) {
                 Ok(msg) => self.handle(&msg),
-                Err(e) => Some(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": e.to_string()}})),
+                Err(e) => {
+                    Some(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": e.to_string()}}))
+                }
             };
             if let Some(r) = reply {
                 writeln!(stdout, "{r}")?;

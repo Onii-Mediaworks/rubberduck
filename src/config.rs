@@ -45,7 +45,10 @@ pub struct HistorySource {
 
 impl Default for HistorySource {
     fn default() -> Self {
-        HistorySource { max_changed_lines: default_max_lines(), keywords: default_keywords() }
+        HistorySource {
+            max_changed_lines: default_max_lines(),
+            keywords: default_keywords(),
+        }
     }
 }
 
@@ -59,9 +62,34 @@ fn default_max_lines() -> usize {
 
 fn default_keywords() -> Vec<String> {
     [
-        "fix", "bug", "crash", "leak", "race", "overflow", "panic", "deadlock", "hang", "segfault",
-        "off-by", "use after free", "double free", "null", "bound", "stale", "cancel", "poison",
-        "reject", "refuse", "keep", "stop", "close", "release", "balance", "clippy", "lint", "warning",
+        "fix",
+        "bug",
+        "crash",
+        "leak",
+        "race",
+        "overflow",
+        "panic",
+        "deadlock",
+        "hang",
+        "segfault",
+        "off-by",
+        "use after free",
+        "double free",
+        "null",
+        "bound",
+        "stale",
+        "cancel",
+        "poison",
+        "reject",
+        "refuse",
+        "keep",
+        "stop",
+        "close",
+        "release",
+        "balance",
+        "clippy",
+        "lint",
+        "warning",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -70,7 +98,10 @@ fn default_keywords() -> Vec<String> {
 
 impl Config {
     pub fn default_path() -> PathBuf {
-        dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join(APP).join("config.toml")
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(APP)
+            .join("config.toml")
     }
 
     pub fn load(path: &Path) -> Result<Config> {
@@ -101,7 +132,10 @@ impl Config {
     /// The taught language of a path, if any.
     pub fn language_of(&self, path: &str) -> Option<String> {
         let ext = path.rsplit_once('.')?.1;
-        self.languages.iter().find(|l| language_extensions(l).contains(&ext)).cloned()
+        self.languages
+            .iter()
+            .find(|l| language_extensions(l).contains(&ext))
+            .cloned()
     }
 }
 

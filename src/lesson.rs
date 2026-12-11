@@ -35,14 +35,22 @@ pub fn symptom(config: &Config, l: &Lesson) -> String {
                 .find_map(|line| {
                     let t = line.trim();
                     let lower = t.to_lowercase();
-                    lower.strip_prefix("changelog: fixed:").map(|_| t["changelog: fixed:".len()..].trim().to_string())
+                    lower
+                        .strip_prefix("changelog: fixed:")
+                        .map(|_| t["changelog: fixed:".len()..].trim().to_string())
                 })
                 .map(|s| format!("Reported behaviour: {s}"))
                 .unwrap_or_else(|| {
                     if l.concepts.first().is_some_and(|c| c == "lints") {
-                        format!("A linter flagged something in {}. Find what it would complain about.", area(l))
+                        format!(
+                            "A linter flagged something in {}. Find what it would complain about.",
+                            area(l)
+                        )
                     } else {
-                        format!("Something in {} was wrong here and got fixed. Find what it was.", area(l))
+                        format!(
+                            "Something in {} was wrong here and got fixed. Find what it was.",
+                            area(l)
+                        )
                     }
                 })
         }
@@ -54,7 +62,12 @@ fn area(l: &Lesson) -> String {
     let mut dirs: Vec<String> = l
         .files
         .iter()
-        .map(|f| f.path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_else(|| ".".into()))
+        .map(|f| {
+            f.path
+                .rsplit_once('/')
+                .map(|(d, _)| d.to_string())
+                .unwrap_or_else(|| ".".into())
+        })
         .collect();
     dirs.sort();
     dirs.dedup();
@@ -91,13 +104,19 @@ pub fn hint(config: &Config, lib: &Library, l: &Lesson, level: i64) -> String {
     match (l.kind.as_str(), level) {
         ("triage", 1) => format!("Look at {} line {}.", l.files[0].path, l.files[0].ranges[0].0),
         ("triage", 2) => concept_text(),
-        ("triage", 3) => "Walk the path the analyzer describes, one line at a time. Which check, if any, makes that path impossible?".into(),
+        ("triage", 3) => {
+            "Walk the path the analyzer describes, one line at a time. Which check, if any, makes that path impossible?"
+                .into()
+        }
         ("triage", _) => format!(
             "Read the rule's documentation ({}) and decide: real or false positive. There is no stored answer; your verdict is the result.",
             l.rule.as_deref().unwrap_or("?")
         ),
         (_, 1) => format!("Look in {}.", area(l)),
-        (_, 2) => format!("The file(s): {}.", l.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>().join(", ")),
+        (_, 2) => format!(
+            "The file(s): {}.",
+            l.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>().join(", ")
+        ),
         (_, 3) => format!(
             "The lines (in the code at {}): {}.",
             &l.base_commit[..l.base_commit.len().min(10)],
@@ -106,14 +125,22 @@ pub fn hint(config: &Config, lib: &Library, l: &Lesson, level: i64) -> String {
                 .map(|f| format!(
                     "{} {}",
                     f.path,
-                    f.ranges.iter().map(|(a, b)| if a == b { a.to_string() } else { format!("{a}-{b}") }).collect::<Vec<_>>().join(", ")
+                    f.ranges
+                        .iter()
+                        .map(|(a, b)| if a == b { a.to_string() } else { format!("{a}-{b}") })
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ))
                 .collect::<Vec<_>>()
                 .join("; ")
         ),
         (_, 4) => {
             let t = concept_text();
-            if t.is_empty() { "No concept is tagged for this one yet.".into() } else { t }
+            if t.is_empty() {
+                "No concept is tagged for this one yet.".into()
+            } else {
+                t
+            }
         }
         (_, _) => format!("What the fix's author wrote:\n\n{}", commit_message(config, l)),
     }

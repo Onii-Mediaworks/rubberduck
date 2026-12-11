@@ -22,17 +22,31 @@ const SKIP_SUBJECT: &[&str] = &["format", "merge", "revert", "bump", "release", 
 /// formatter as one of the checks it ran.
 const SKIP_IN_SUBJECT: &[&str] = &["rustfmt", "clang-format", "cargo fmt"];
 /// Phrases anywhere in the message that say nothing in behaviour changed.
-const SKIP_ANYWHERE: &[&str] = &["formatter output", "formatting only", "no code change", "no functional change"];
+const SKIP_ANYWHERE: &[&str] = &[
+    "formatter output",
+    "formatting only",
+    "no code change",
+    "no functional change",
+];
 
 /// Reads `git log` for every branch and keeps commits that look like small fixes.
 pub fn candidates(config: &Config, repo: &Repo) -> Result<Vec<Candidate>> {
     let log = git::run(
         &repo.path,
-        &["log", "--all", "--no-merges", "--no-renames", "--numstat", "--format=%x1e%H%x1f%P%x1f%s%x1f%b%x1d"],
+        &[
+            "log",
+            "--all",
+            "--no-merges",
+            "--no-renames",
+            "--numstat",
+            "--format=%x1e%H%x1f%P%x1f%s%x1f%b%x1d",
+        ],
     )?;
     let mut out = Vec::new();
     for record in log.split('\u{1e}').filter(|r| !r.trim().is_empty()) {
-        let Some((head, stats)) = record.split_once('\u{1d}') else { continue };
+        let Some((head, stats)) = record.split_once('\u{1d}') else {
+            continue;
+        };
         let fields: Vec<&str> = head.splitn(4, '\u{1f}').collect();
         if fields.len() < 4 {
             continue;
@@ -52,7 +66,9 @@ pub fn candidates(config: &Config, repo: &Repo) -> Result<Vec<Candidate>> {
             if cols.len() != 3 {
                 continue;
             }
-            let (Ok(a), Ok(d)) = (cols[0].parse::<usize>(), cols[1].parse::<usize>()) else { continue };
+            let (Ok(a), Ok(d)) = (cols[0].parse::<usize>(), cols[1].parse::<usize>()) else {
+                continue;
+            };
             if config.language_of(cols[2]).is_some() {
                 files.push((cols[2].to_string(), a + d));
             }
@@ -61,7 +77,13 @@ pub fn candidates(config: &Config, repo: &Repo) -> Result<Vec<Candidate>> {
         if files.is_empty() || total > config.history.max_changed_lines {
             continue;
         }
-        out.push(Candidate { commit: fields[0].to_string(), parent: parents[0].to_string(), subject, body, files });
+        out.push(Candidate {
+            commit: fields[0].to_string(),
+            parent: parents[0].to_string(),
+            subject,
+            body,
+            files,
+        });
     }
     Ok(out)
 }
@@ -75,13 +97,18 @@ pub fn looks_like_fix(config: &Config, subject: &str, body: &str) -> bool {
     {
         return false;
     }
-    config.history.keywords.iter().any(|k| contains_word(&all, &k.to_lowercase()))
+    config
+        .history
+        .keywords
+        .iter()
+        .any(|k| contains_word(&all, &k.to_lowercase()))
 }
 
 /// True if `word` appears in `text` starting at a word boundary ("fix" matches
 /// "fixes" and "fixed" but not "prefix").
 fn contains_word(text: &str, word: &str) -> bool {
-    text.match_indices(word).any(|(i, _)| i == 0 || !text[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric()))
+    text.match_indices(word)
+        .any(|(i, _)| i == 0 || !text[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric()))
 }
 
 /// Turns candidates into lessons, reading each diff to tag concepts and find
@@ -102,7 +129,10 @@ pub fn lessons(config: &Config, repo: &Repo, lib: &Library) -> Result<Vec<NewLes
             }
             let ranges = git::old_hunk_ranges(&repo.path, &c.commit, path)?;
             if !ranges.is_empty() {
-                files.push(FileRef { path: path.clone(), ranges });
+                files.push(FileRef {
+                    path: path.clone(),
+                    ranges,
+                });
             }
         }
         if files.is_empty() {
@@ -142,7 +172,11 @@ fn main_language(config: &Config, files: &[(String, usize)]) -> String {
             }
         }
     }
-    totals.into_iter().max_by_key(|t| t.1).map(|t| t.0).unwrap_or_else(|| "rust".into())
+    totals
+        .into_iter()
+        .max_by_key(|t| t.1)
+        .map(|t| t.0)
+        .unwrap_or_else(|| "rust".into())
 }
 
 /// Just the + and - lines of a diff, for concept matching.
@@ -169,6 +203,10 @@ mod tests {
         assert!(!looks_like_fix(&c, "Add a prefix option", ""));
         assert!(!looks_like_fix(&c, "Formatting only, fix nothing", ""));
         assert!(!looks_like_fix(&c, "Apply rustfmt to the fix module", ""));
-        assert!(looks_like_fix(&c, "Reject a late exchange", "Validation: rustfmt and diff check"));
+        assert!(looks_like_fix(
+            &c,
+            "Reject a late exchange",
+            "Validation: rustfmt and diff check"
+        ));
     }
 }

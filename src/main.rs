@@ -20,7 +20,11 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "rubberduck", version, about = "Practice on your own code: find the problem, learn the fix, learn to spot it yourself.")]
+#[command(
+    name = "rubberduck",
+    version,
+    about = "Practice on your own code: find the problem, learn the fix, learn to spot it yourself."
+)]
 struct Cli {
     /// Config file (default: your config folder/rubberduck/config.toml)
     #[arg(long, global = true)]
@@ -206,7 +210,10 @@ fn main() -> Result<()> {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::write(&path, config::EXAMPLE)?;
-        println!("Wrote {}. Add your clones under [[repo]], then run `rubberduck scan`.", path.display());
+        println!(
+            "Wrote {}. Add your clones under [[repo]], then run `rubberduck scan`.",
+            path.display()
+        );
         return Ok(());
     }
     let config = Config::load(&path)?;
@@ -236,12 +243,18 @@ fn main() -> Result<()> {
         Cmd::List { state } => {
             let ls = db.lessons(state.as_deref())?;
             if j {
-                print(true, &Value::Array(ls.iter().map(|l| lesson::learner_view(&config, l, 0)).collect()));
+                print(
+                    true,
+                    &Value::Array(ls.iter().map(|l| lesson::learner_view(&config, l, 0)).collect()),
+                );
             } else if ls.is_empty() {
                 println!("No lessons yet. Run `rubberduck scan`.");
             } else {
                 for l in ls {
-                    println!("{:>4}  L{}  {:<10} {:<8} {:<16} {}", l.id, l.level, l.state, l.kind, l.repo, l.title);
+                    println!(
+                        "{:>4}  L{}  {:<10} {:<8} {:<16} {}",
+                        l.id, l.level, l.state, l.kind, l.repo, l.title
+                    );
                 }
             }
         }
@@ -295,18 +308,34 @@ fn main() -> Result<()> {
             practice::clean(&config, &db, &l)?;
         }
         Cmd::Session { cmd } => match cmd {
-            SessionCmd::Start { lessons, minutes, focus } => {
+            SessionCmd::Start {
+                lessons,
+                minutes,
+                focus,
+            } => {
                 let id = practice::start_session(&db, lessons, minutes, focus.as_deref())?;
                 println!("Session {id} started. `rubberduck next` shows your first lesson.");
             }
             SessionCmd::Status => match practice::session_done(&db)? {
                 Some(msg) => println!("{msg}"),
-                None => println!("{}", if db.open_session()?.is_some() { "Keep going." } else { "No session is open." }),
+                None => println!(
+                    "{}",
+                    if db.open_session()?.is_some() {
+                        "Keep going."
+                    } else {
+                        "No session is open."
+                    }
+                ),
             },
             SessionCmd::End => print(j, &practice::end_session(&db, &lib)?),
         },
         Cmd::Profile => print(j, &practice::profile(&db, &lib)?),
-        Cmd::Mcp => mcp::Server { config: &config, db: &db, lib: &lib }.serve()?,
+        Cmd::Mcp => mcp::Server {
+            config: &config,
+            db: &db,
+            lib: &lib,
+        }
+        .serve()?,
     }
     Ok(())
 }
