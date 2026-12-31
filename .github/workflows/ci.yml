@@ -19,3 +19,53 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo build --release
+      - name: Package the tested Linux executable
+        if: github.ref_type == 'branch' && contains(fromJSON('["unstable","testing","stable"]'), github.ref_name)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          tar -czf out/rubberduck-linux-x86_64.tar.gz -C target/release rubberduck
+          printf '%s\n' "$GITHUB_SHA" > out/source-revision.txt
+          (cd out && sha256sum *.tar.gz source-revision.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'branch' && contains(fromJSON('["unstable","testing","stable"]'), github.ref_name)
+        with:
+          name: rubberduck-linux-x86_64
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: check
+    if: github.server_url == 'https://github.com' && github.ref_type == 'branch' && contains(fromJSON('["unstable","testing","stable"]'), github.ref_name) && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rubberduck-linux-x86_64
+          path: out
+      - name: Publish the qualified exact-branch executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF_NAME" in unstable|testing|stable) ;; *) exit 1;; esac
+          test "$GITHUB_REF" = "refs/heads/$GITHUB_REF_NAME"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(cat out/source-revision.txt)" = "$GITHUB_SHA"
+          (cd out && sha256sum --check SHA256SUMS)
+          tag="channel-$GITHUB_REF_NAME-$GITHUB_SHA"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Refusing to overwrite existing tag: $tag" >&2
+            exit 1
+          fi
+          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Rubberduck $GITHUB_REF_NAME $GITHUB_SHA" --notes "Tested Linux x86_64 executable, built from the exact $GITHUB_REF_NAME branch commit $GITHUB_SHA.")
+          if test "$GITHUB_REF_NAME" != stable; then
+            args+=(--prerelease --latest=false)
+          else
+            args+=(--latest)
+          fi
+          gh release create "$tag" out/* "${args[@]}"
